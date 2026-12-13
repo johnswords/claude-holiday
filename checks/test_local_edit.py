@@ -26,6 +26,33 @@ def hash_file(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def frame_pixels(path, index, region="scale=1:1"):
+    return ff(
+        "-i",
+        path,
+        "-vf",
+        f"select=eq(n\\,{index}),{region}",
+        "-frames:v",
+        "1",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
+    )
+
+
+class PublicDemo(unittest.TestCase):
+    def test_documented_napkin_remix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / "remix"
+            run(ROOT / "ch", "assemble", ROOT / "demo/napkin.json", "--preview", "--out", out)
+            self.assertIn("[A bell rings.]", (out / "film.srt").read_text())
+            clean = frame_pixels(out / "film-clean.mp4", 60, "crop=834:300:96:1190,scale=180:64")
+            caption = frame_pixels(out / "film-captioned.mp4", 60, "crop=834:300:96:1190,scale=180:64")
+            self.assertGreater(sum(abs(a - b) > 40 for a, b in zip(clean, caption, strict=True)), 100)
+
+
 class LocalEdit(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -66,7 +93,7 @@ class LocalEdit(unittest.TestCase):
             "sfx": [{"at": 0.9, "asset": "bell.wav", "gain_db": -14}],
         }
         self.script: dict[str, Any] = {"title": "Timing fixture", "episodes": [self.card]}
-        self.perms = {
+        self.perms: dict[str, Any] = {
             p.name: {"status": "approved", "sha256": hash_file(p), "credit": "Local test fixture"}
             for p in self.root.iterdir()
         }
@@ -85,6 +112,7 @@ class LocalEdit(unittest.TestCase):
         if error:
             self.assertNotEqual(0, result.returncode)
             self.assertIn(error.lower(), result.stderr.lower())
+            self.assertNotIn("Traceback", result.stderr)
             self.assertFalse(output.exists())
         else:
             self.assertEqual(0, result.returncode, result.stderr)
@@ -108,6 +136,71 @@ class LocalEdit(unittest.TestCase):
         self.render("renamed-demo", "stand-in")
         self.asset.unlink()
         self.render("missing", "no such file")
+
+    def test_malformed_approval_and_renamed_demo_audio(self):
+        self.perms["voice.mp3"] = None
+        self.render("malformed", "invalid approval")
+        shutil.copyfile(ROOT / "demo/bell.mp3", self.root / "voice.mp3")
+        self.perms["voice.mp3"] = {"status": "approved", "sha256": hash_file(self.root / "voice.mp3"), "credit": "test"}
+        self.render("renamed-bell", "stand-in")
+
+    def test_adjacent_and_subframe_performances(self):
+        self.tone("first.wav", 360, 0.5005)
+        self.tone("tap.wav", 720, 0.0125)
+        self.card["shots"] = [{"at": 0, "asset": "desk.png"}]
+        self.card["lines"] = [
+            {"at": 0.5, "speaker": "One", "text": "First.", "asset": "first.wav"},
+            {"at": 1.0, "speaker": "Two", "text": "Another\n\nanswer.", "asset": "voice.mp3"},
+            {"at": 1.76, "speaker": "One", "text": "Tap.", "asset": "tap.wav"},
+        ]
+        self.script.update(credits="Studio\n\nMusicians", launch_copy="Today.\n\nTomorrow.")
+        out = self.render("edges", flags=["--preview"])
+        crop = "crop=834:300:96:1190,scale=180:64"
+
+        def changed(frame):
+            a, b = (frame_pixels(out / f"film-{mode}.mp4", frame, crop) for mode in ("clean", "captioned"))
+            return sum(abs(x - y) > 40 for x, y in zip(a, b, strict=True))
+
+        for frame in (24, 25, 31, 42):
+            with self.subTest(frame=frame):
+                self.assertGreater(changed(frame), 100)
+        for frame in (11, 34, 43):
+            with self.subTest(gap=frame):
+                self.assertLess(changed(frame), 20)
+        for sub in [out / "film.srt", out / "shorts/draft/captions.srt"]:
+            with self.subTest(srt=sub.name):
+                self.assertIn("Another answer.", sub.read_text())
+        self.assertTrue((out / "credits.txt").read_text().startswith("Studio\n\nMusicians\n"))
+        self.assertEqual((out / "launch.txt").read_text(), "Today.\n\nTomorrow.\n")
+        self.card["lines"].append({"at": 1.775, "speaker": "Two", "text": "Click.", "asset": "tap.wav"})
+        self.render("same-frame", error="visible frame", flags=["--preview"])
+
+    def test_excerpt_frames_and_final_cover(self):
+        # The first and last excerpt frames have a visibly different plate from their neighbors.
+        Image.new("RGB", (144, 256), "#f0c132").save(self.root / "insert.png")
+        self.card["duration"] = 8.083333
+        self.card["shots"] = [
+            {"at": at, "asset": name}
+            for at, name in [(0, "desk.png"), (1 / 24, "insert.png"), (2 / 24, "desk.png"), (193 / 24, "insert.png")]
+        ]
+        self.script.update(
+            excerpt={"episode": "draft", "at": 0.041667, "duration": 8.041667}, cover={"episode": "draft", "at": 8.08}
+        )
+        out = self.render("selection", flags=["--preview"])
+        expected = frame_pixels(self.root / "insert.png", 0)
+
+        def same_plate(pixels):
+            self.assertEqual(len(pixels), 3)
+            self.assertLess(max(abs(a - b) for a, b in zip(pixels, expected, strict=True)), 18)
+
+        same_plate(frame_pixels(out / "cover.jpg", 0))
+        for frame in [0, 192]:
+            with self.subTest(frame=frame):
+                same_plate(frame_pixels(out / "excerpt.mp4", frame))
+        self.assertFalse(frame_pixels(out / "excerpt.mp4", 193))
+        self.assertGreater(
+            sum(abs(a - b) for a, b in zip(frame_pixels(out / "excerpt.mp4", 1), expected, strict=True)), 90
+        )
 
     def test_selected_downloads_become_an_independent_edit(self):
         downloads = self.root / "downloads"
@@ -186,11 +279,15 @@ class LocalEdit(unittest.TestCase):
             {**self.card, "id": "finale"},
         ]
         self.script["teasers"] = [{**self.card, "id": "teaser"}]
+        self.script["cover"] = {"episode": "unfinished", "at": 1.5}
         self.render("partial-release", error="requires --preview", flags=["--pilot"])
         pilot = self.render("pilot", flags=["--preview", "--pilot"])
         self.assertEqual({"draft", "finale"}, {p.name for p in (pilot / "shorts").iterdir()})
         self.assertTrue((pilot / "teasers/teaser/captioned.mp4").is_file())
         self.assertNotIn("unfinished.png", (pilot / "inventory.json").read_text())
+        cover = frame_pixels(pilot / "cover.jpg", 0)
+        first = frame_pixels(pilot / "shorts/draft/clean.mp4", 0)
+        self.assertLess(max(abs(a - b) for a, b in zip(cover, first, strict=True)), 10)
 
     def test_timed_package_and_replacement(self):
         self.card["duration"] = 5

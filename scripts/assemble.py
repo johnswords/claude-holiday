@@ -104,6 +104,7 @@ def checked_asset(root: Path, name: str, types: dict[str, str], ledger: dict | N
     fingerprint = digest(path)
     record = (ledger or {}).get(name, {})
     if ledger is not None:
+        require(isinstance(record, dict), f"Invalid approval record: {name}")
         require(record.get("status") == "approved", f"Unapproved or placeholder asset: {name}")
         require(record.get("sha256") == fingerprint, f"Changed approval hash: {name}")
         words(record.get("credit"))
@@ -320,7 +321,10 @@ def join_video(parts: list[Path], target: Path, work: Path, durations: list[floa
         f"file cut-{i}.mp4\n" + (f"duration {durations[i]:.9f}\n" if durations else "") for i in range(len(parts))
     ]
     listing.write_text("".join(entries))
-    ff("-f", "concat", "-safe", "1", "-i", str(listing), "-map", "0:v:0", "-c:v", "copy", str(target))
+    # A one- or two-frame part can have a shorter H.264 decoding delay than
+    # its neighbor. Re-encode that join to give its packets a single timeline.
+    codec = VIDEO if durations and any(round(d * FPS) < 3 for d in durations) else ["-c:v", "copy"]
+    ff("-f", "concat", "-safe", "1", "-i", str(listing), "-map", "0:v:0", *codec, str(target))
     for i in range(len(parts)):
         (work / f"cut-{i}.mp4").unlink()
 
@@ -415,7 +419,8 @@ def make_audio(episode: dict, paths: dict[str, Path], picture: Path, target: Pat
             end = at + length
             require(end <= duration + 0.001, f"Voice extends past episode: {path.name}")
             require(not cues or at >= cues[-1][1] - 0.001, f"Voice overlaps preceding line: {path.name}")
-            cues.append((at, min(end, duration), words(event["speaker"]), words(event["text"])))
+            text = " ".join(words(event["text"]).split())
+            cues.append((at, min(end, duration), words(event["speaker"]), text))
         # Peak-normalize each source first; LUFS gating alone fails on sub-400ms one-word performances.
         level = -4 if kind == "voice" else number(event.get("gain_db", -14 if kind == "sfx" else -23))
         require(-90 <= level <= 0, "Audio target peak must be between -90 and 0 dBFS")
@@ -458,11 +463,20 @@ def burn_captions(clean: Path, target: Path, cues: list[Cue], work: Path) -> Non
     # Every transition, including a return to transparency, has an explicit frame.
     Image.new("RGBA", (834, 300)).save(work / "clear.png")
     changes = {0: "clear.png"}
-    for i, (start, end, _, text) in enumerate(cues, 1):
+    next_start = math.inf
+    for i in reversed(range(len(cues))):
+        start, end, _, text = cues[i]
+        end_frame = math.ceil(end * FPS - 1e-8)
+        # A sub-frame cue occupies its containing frame. A later cue owns
+        # its start frame even if the preceding take extends into that frame.
+        start_frame = min(math.ceil(start * FPS - 1e-8), end_frame - 1)
+        require(0 <= start_frame < next_start, "Separate voice starts so each caption has a visible frame")
         tile = work / f"caption{i}.png"
         lettering(tile, text, sign=False)
-        changes[math.ceil(start * FPS - 1e-8)] = tile.name
-        changes[math.ceil(end * FPS - 1e-8)] = "clear.png"
+        changes[start_frame] = tile.name
+        if end_frame < next_start:
+            changes[end_frame] = "clear.png"
+        next_start = start_frame
     frames = sorted(changes)
     entries = []
     for i, frame in enumerate(frames):
@@ -559,7 +573,10 @@ def assemble(script: Path, out: Path, preview: bool, pilot: bool) -> None:
         selected = next((c for c in episodes if c["id"] == excerpt["episode"]), None)
         start, length = number(excerpt["at"]), number(excerpt["duration"])
         require(
-            selected and start >= 0 and 8 <= length <= 12 and start + length <= selected["duration"],
+            selected
+            and start >= 0
+            and 8 <= length <= 12
+            and round(start * FPS) + round(length * FPS) <= round(selected["duration"] * FPS),
             "Excerpt must fit within a main episode and last 8–12 seconds",
         )
         require(
@@ -570,7 +587,10 @@ def assemble(script: Path, out: Path, preview: bool, pilot: bool) -> None:
     if pilot and cover["episode"] not in {c["id"] for c in episodes}:
         cover = {"episode": ids[0], "at": 0}
     cover_episode = next((c for c in episodes if c["id"] == cover["episode"]), None)
-    require(cover_episode and 0 <= number(cover["at"]) < cover_episode["duration"], "Cover must be in a main episode")
+    if cover_episode is None or not 0 <= number(cover["at"]) < cover_episode["duration"]:
+        raise ValueError("Cover must be in a main episode")
+    last_frame = round(cover_episode["duration"] * FPS) - 1
+    cover_frame = min(math.floor(cover["at"] * FPS), last_frame)
     require(not out.exists(), "Choose a new output directory")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent, prefix=".holiday-") as staging:
@@ -623,17 +643,21 @@ def assemble(script: Path, out: Path, preview: bool, pilot: bool) -> None:
         review.extend((package / "teasers" / c["id"] / "captioned.mp4", c["duration"]) for c in teasers)
         stitch(review, package / "review.mp4", work)
         check_export(package / "review.mp4", sum(length for _, length in review))
+        # Seek to the beginning of the frame that contains the requested instant.
+        cover_us = cover_frame * 1_000_000 // FPS
+        cover_file = package / "cover.jpg"
         ff(
             "-ss",
-            str(cover["at"]),
+            f"{cover_us}us",
             "-i",
             str(package / "shorts" / cover["episode"] / "clean.mp4"),
             "-frames:v",
             "1",
             "-q:v",
             "2",
-            str(package / "cover.jpg"),
+            str(cover_file),
         )
+        require(cover_file.is_file() and cover_file.stat().st_size > 0, "Cover frame was not exported")
         (package / "read-through.txt").write_text("\n".join(readthrough) + "\n", encoding="utf-8")
         credits = [data.get("credits", title), "", *(f"{name} — {entry['credit']}" for name, entry in sources.items())]
         (package / "credits.txt").write_text("\n".join(credits) + "\n", encoding="utf-8")

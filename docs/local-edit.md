@@ -97,6 +97,10 @@ For a first audition, omit `status` and `sha256` to import as scratch. Review th
 
 ### Watch and check
 
+Each dialogue cue needs a visible frame. A take shorter than a frame can use the frame containing it. Give consecutive short replies distinct frames. Line breaks in dialogue become spaces in captions and the read-through. Credits and launch copy retain their authored paragraphs.
+
+Choose excerpt starts and durations on the 24 fps grid. A cover can be selected at any time within a card and uses the frame visible at that instant.
+
 For a pilot, use the same cue sheet with `--preview --pilot`. This selects the first and last main episodes and all teasers. The middle episodes can reference unfinished media. Select the finale for the excerpt. A cover from an omitted card falls back to the opening frame.
 
 ```sh
