@@ -145,9 +145,13 @@ class LocalEdit(unittest.TestCase):
 
         self.assertGreater(difference("0.4"), difference("0.8") + 1000)
         self.assertIn("teasers/version-a/captioned.mp4", release["outputs"])
-        self.tone("voice.mp3", 440, 0.65)
-        self.perms["voice.mp3"]["sha256"] = hash_file(self.root / "voice.mp3")
-        self.card["lines"][0].update(at=0.3, text="A different ring.")
+        self.tone("replacement.wav", 440, 0.65)
+        self.perms["replacement.wav"] = {
+            "status": "approved",
+            "sha256": hash_file(self.root / "replacement.wav"),
+            "credit": "Local PCM take",
+        }
+        self.card["lines"][0].update(at=0.3, text="A different ring.", asset="replacement.wav")
         second = self.render("two")
         updated = json.loads((second / "inventory.json").read_text())
         self.assertEqual(release["sources"]["desk.png"], updated["sources"]["desk.png"])

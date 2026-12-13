@@ -437,7 +437,7 @@ def assemble(script: Path, out: Path, preview: bool, pilot: bool) -> None:
         require(
             duration > 0 and abs(duration * FPS - round(duration * FPS)) < 0.00001, "Duration must use whole frames"
         )
-        for kind, types in [("shots", IMAGE | CLIP), ("lines", {".mp3": "mp3"}), ("sfx", SOUND)]:
+        for kind, types in [("shots", IMAGE | CLIP), ("lines", SOUND), ("sfx", SOUND)]:
             for event in card.get(kind, []):
                 name = event["asset"]
                 paths[name] = checked_asset(root, name, types, ledger, sources)
