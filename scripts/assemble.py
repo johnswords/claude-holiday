@@ -20,7 +20,22 @@ from .utils.fonts import find_system_font
 
 SIZE = (1080, 1920)
 FPS = 24
-VIDEO = ["-c:v", "libx264", "-threads", "4", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"]
+VIDEO = [
+    "-c:v",
+    "libx264",
+    "-threads",
+    "4",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "18",
+    "-maxrate",
+    "12M",
+    "-bufsize",
+    "24M",
+    "-pix_fmt",
+    "yuv420p",
+]
 AUDIO = ["-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k"]
 IMAGE = {".png": "png_pipe", ".jpg": "jpeg_pipe", ".jpeg": "jpeg_pipe", ".webp": "webp_pipe"}
 CLIP = {".mov": "mov", ".mp4": "mov"}
@@ -324,7 +339,7 @@ def make_audio(episode: dict, paths: dict[str, Path], picture: Path, target: Pat
             f"{fade}adelay={round(at * 48000)}S:all=1,apad=whole_dur={duration},atrim=duration={duration}[a{i}]"
         )
     labels = "".join(f"[a{i}]" for i in range(1, len(events) + 1))
-    filters.append(f"{labels}amix=inputs={len(events)}:normalize=0,alimiter=limit=0.88:latency=1[mix]")
+    filters.append(f"{labels}amix=inputs={len(events)}:normalize=0,alimiter=limit=0.88:level=0:latency=1[mix]")
     ff(
         *inputs,
         "-filter_complex",
