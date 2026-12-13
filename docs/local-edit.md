@@ -1,4 +1,12 @@
-# The local edit
+# Maker guide
+
+Start with the [napkin remix](../README.md#leave-a-note-at-the-desk) to try the editor. For your own cut, use local media you have permission to share. A microphone recording, a still you drew and a sound effect you made are enough. After setup, assembly works offline.
+
+## Set up the editor
+
+Use a source checkout with uv, FFmpeg (including ffprobe and the libx264 encoder), and a Unicode font such as Arial or DejaVu Sans. On Debian or Ubuntu the media packages are `ffmpeg` and `fonts-dejavu-core`. From the project root, run `uv sync --locked --no-dev --python 3.12`. The `./ch` launcher uses that environment.
+
+## Write a cue sheet
 
 The cue sheet is the edit. Use UTF-8 JSON and filenames relative to the sheet. The ordered `episodes` array is the film. The optional `teasers` array uses the same episode format and stays outside the film.
 
@@ -21,8 +29,7 @@ The cue sheet is the edit. Use UTF-8 JSON and filenames relative to the sheet. T
     "music": "audio/piano.m4a"
   }],
   "excerpt": {"episode": "opening", "at": 8, "duration": 10},
-  "credits": "Approved credit line",
-  "launch_copy": "Approved announcement"
+  "credits": "Picture and sound by the maker"
 }
 ```
 
@@ -50,36 +57,21 @@ Place `permissions.json` beside the script. Keep it private along with approved 
 
 Obtain the checksum with `shasum -a 256 path/to/file`. Mark a file approved only after the owner has selected the take, checked the performance against the line, and cleared the rights. Mark substitutes and unselected takes scratch. The release command checks the bytes against the decision, rejects missing or inaudible audio, solid scratch plates and the bundled demo. Recognizing an unmarked artistic substitute or a wrong spoken line requires listening and reviewing the image. Preview allows scratch sources and marks the inventory accordingly.
 
-### Optional generation and reuse
+### Import local takes
 
-Generation is a separate owner-operated step. The edit requires no provider tooling. Use the Personal fal connector for any explicitly budgeted generation. Keep a private cache alongside inputs. Before submitting, record the model, prompt/settings and reference hashes as a fingerprint in a local ledger. Reuse an existing selected file for the same fingerprint. For a new attempt record its authorization, quoted maximum cost, request ID, pending status and attempt number. Reconcile a pending or uncertain request before retrying. Record the actual charge and final status, including rejected attempts.
-
-The production handoff uses these fal model IDs. Record the exact ID in the selection when available.
-
-| Material | Model |
-| --- | --- |
-| Still and reference edit | `google/nano-banana-3`, `google/nano-banana-3/edit` |
-| Moving insert | `alibaba/happy-wan/prime/image-to-video` |
-| Speaking portrait | `heygen/avatar-6/image-to-video` |
-| Voice take | `fal-ai/elevenlabs/tts/eleven-v3` |
-| Score | `elevenlabs/music/v2.5` |
-| Sound effect | `fal-ai/elevenlabs/sound-effects/v2` |
-
-Download the selected files into one private folder through the connector or an isolated downloader. Keep their original filenames. In a private `bindings.json`, map each cue filename to the downloaded file and its permission credit. A file may appear in several shots without a second binding. For example, a sheet that uses one still and one voice needs these two bindings.
+If your files already have the cue filenames, you can assemble them directly. Otherwise put your selected source files in one folder. In a private `bindings.json`, map each cue filename to the source filename and its credit. For example, a sheet that uses one still and one voice needs these two bindings.
 
 ```json
 {
   "assets": {
     "art/desk.png": {
       "file": "batch-07/result-3.png",
-      "model": "google/nano-banana-3",
-      "credit": "AI-generated still, owner-cleared for this cut",
+      "credit": "Original still, cleared by the photographer",
       "status": "approved",
       "sha256": "<approved take checksum>"
     },
     "voice/table.wav": {
       "file": "batch-09/result-1.wav",
-      "model": "fal-ai/elevenlabs/tts/eleven-v3",
       "credit": "Voice audition awaiting owner approval"
     }
   }
@@ -87,15 +79,21 @@ Download the selected files into one private folder through the connector or an 
 ```
 
 ```sh
-./ch import-takes script.json bindings.json --downloads /private/downloads --out /private/edit-01
-./ch assemble /private/edit-01/script.json --preview --out /private/preview-01
+./ch import-takes script.json bindings.json --downloads /path/to/downloads --out /path/to/edit-01
+./ch assemble /path/to/edit-01/script.json --preview --out /path/to/preview-01
 ```
 
 Import copies the sheet and selected bytes into a fresh input folder, assigns the cue filenames and writes the actual SHA-256 hashes to `permissions.json`. Bindings must match the sheet. Use ordinary relative paths under the download directory and the same media format as the cue. Inputs stay local and the source downloads remain untouched.
 
-For a first audition, omit `status` and `sha256` to import as scratch. Review the staged bytes, then set each cleared entry's status to `approved` in the private permissions file and record its credit. To repeat an approved import, carry its status, credit and checksum into that binding. A mismatched checksum stops the import before it publishes a folder. Keep the completed input folder for re-cuts. Update timings or captions in its script and rerun `./ch assemble` to a fresh destination. Assembly needs neither the original downloads nor the connector. For a new source take, update its binding and import a fresh folder. Keep private receipts, signed links and credentials outside Git.
+For a first audition, omit `status` and `sha256` to import as scratch. Review the staged bytes, then set each cleared entry's status to `approved` in the private permissions file and record its credit. To repeat an approved import, carry its status, credit and checksum into that binding. A mismatched checksum stops the import before it publishes a folder. Keep the completed input folder for re-cuts. Update timings or captions in its script and rerun `./ch assemble` to a fresh destination. The staged folder contains everything needed for assembly. For a new source take, update its binding and import a fresh folder.
 
-### Watch and check
+## Assemble and watch
+
+For a release with approved media, use a fresh destination.
+
+```sh
+./ch assemble /path/to/edit-01/script.json --out /path/to/cut-01
+```
 
 Each dialogue cue needs a visible frame. A take shorter than a frame can use the frame containing it. Give consecutive short replies distinct frames. Line breaks in dialogue become spaces in captions and the read-through. Credits and launch copy retain their authored paragraphs.
 
@@ -119,3 +117,10 @@ Open `review.mp4` for the opening, optional 8–12 second excerpt, then the teas
 | `inventory.json` | Preview/approved mode, input checksums, permissions credits and output checksums |
 
 Every MP4 uses 1080 × 1920, 24 fps, H.264 and stereo AAC. A new destination becomes visible after a successful edit. Keep builds outside the checkout. There is no upload or publication step.
+
+## If the edit stops
+
+- **Missing tool or font.** Check that `ffmpeg -version` and `ffprobe -version` work in your shell. Install a Unicode TrueType font if lettering fails.
+- **Unapproved asset or changed hash.** Listen to or view the exact replacement, check permission and record its SHA-256. Use `--preview` while auditioning.
+- **Speech or captions overrun a scene.** Shorten the take or move its start, then check the cut with sound and again muted.
+- **Destination exists.** Keep the earlier edit and choose a new folder. The editor publishes a complete folder only after its checks pass.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -31,7 +30,7 @@ FONT_PATHS = {
 
 def find_system_font() -> str | None:
     """
-    Find an available system font for FFmpeg drawtext.
+    Find an available system font for on-screen lettering.
 
     Returns the path to a suitable font file, or None if no font is found.
     Prioritizes Unicode-capable fonts for international character support.
@@ -63,26 +62,3 @@ def find_system_font() -> str | None:
             pass
 
     return None
-
-
-def resolve_font(preferred: str | None = None) -> str | None:
-    """
-    Resolve a font path, with optional preferred path.
-
-    Args:
-        preferred: Optional preferred font path to check first
-
-    Returns:
-        Path to an available font, or None if no font found
-    """
-    # Check preferred path first
-    if preferred and Path(preferred).exists():
-        return preferred
-
-    # Check CH_FONT_PATH environment variable
-    env_font = os.environ.get("CH_FONT_PATH")
-    if env_font and Path(env_font).exists():
-        return env_font
-
-    # Fall back to system font detection
-    return find_system_font()

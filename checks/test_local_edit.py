@@ -267,7 +267,7 @@ class LocalEdit(unittest.TestCase):
             bindings[name] = {**approval, "file": filename}
         self.card["shots"][0]["asset"] = "art/desk.png"
         bindings["art/desk.png"] = bindings.pop("desk.png")
-        bindings["art/desk.png"]["model"] = "google/nano-banana-3"
+        bindings["art/desk.png"]["model"] = "fixture-model"
         sheet = self.root / "cues.json"
         sheet.write_text(json.dumps(self.script))
         manifest = self.root / "bindings.json"
@@ -313,7 +313,7 @@ class LocalEdit(unittest.TestCase):
         manifest.unlink()
         sheet.unlink()
         cut = self.root / "cut"
-        command = [str(ROOT / "ch"), "assemble", stage / "script.json", "--out", cut]
+        command: list[str | Path] = [ROOT / "ch", "assemble", stage / "script.json", "--out", cut]
         blocked = subprocess.run(command, capture_output=True, text=True)
         self.assertIn("Unapproved", blocked.stderr)
         self.assertFalse(cut.exists())

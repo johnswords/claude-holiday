@@ -16,7 +16,10 @@ jobs:
       - uses: astral-sh/setup-uv@v3
         with:
           python-version: "3.11"
-      - name: Install dependencies
-        run: uv sync --group dev
+      - name: Install media and development tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          uv sync --locked --python 3.11
       - name: Run pre-commit
-        run: uv run pre-commit run --all-files
+        run: uv run --locked pre-commit run --all-files

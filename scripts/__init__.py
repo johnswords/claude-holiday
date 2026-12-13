@@ -1,1 +1,1 @@
-"""Claude Holiday compilation scripts."""
+"""Local editing tools for A Claude Holiday."""

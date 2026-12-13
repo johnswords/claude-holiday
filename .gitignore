@@ -15,6 +15,7 @@ pip-delete-this-directory.txt
 htmlcov/
 
 # uv
+.uv/
 .ruff_cache/
 .mypy_cache/
 dist/
@@ -61,10 +62,8 @@ build/
 /permissions.json
 /.context/
 
-# Image files (keep assets, ignore large renders)
-episodes/**/renders/**/*.png
-episodes/**/renders/**/*.jpg
-episodes/**/renders/**/*.jpeg
+# Private renders
+**/renders/
 
 # Logs
 *.log
@@ -84,13 +83,3 @@ secrets.json
 credentials.json
 *.pem
 *.key
-
-# Sora API cache
-.sora_cache/
-
-# Draft renders (keep only finals)
-**/renders/drafts/*.mp4
-**/renders/drafts/*.mov
-
-# Node modules (if using any JS tooling)
-node_modules/

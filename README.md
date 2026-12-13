@@ -1,38 +1,20 @@
 # A Claude Holiday
 
-A Christmas rom-com in four scenes at a snowbound inn. What would you write on the napkin?
+At a snowbound inn, Holly can get an answer to almost anything. Getting a date for Christmas is another matter. Claude, Cody, Sonny and Astra round out John Swords’ Christmas TV-movie romance. The fireside lighting is sincere. The AI takes itself even more seriously.
 
-![Blank folded linen on the inn desk](demo/linen.png)
+Four 25-second scenes make one 100-second film. The cut is private. There’s no public screening link yet.
 
-### Make a napkin remix
+## Leave a note at the desk
 
-Open [the four-second cue sheet](demo/napkin.json) and change “Table for two?” to your reply. The included desk bell provides the answer. The picture is also a blank card you can save and letter by hand.
+What would you write on the napkin? Save the [blank linen](demo/linen.png) and write your reply with the markup tool on your phone.
 
-Install Python 3.11+, FFmpeg with ffprobe and libx264, and a Unicode TrueType font (Arial or DejaVu Sans). Set up the lettering dependency once, using Python 3.12 if available.
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-edit.txt
-```
-
-Build into a fresh directory.
+For the four-second movie version, change “Table for two?” in the [cue sheet](demo/napkin.json). The desk bell gets the last word. From the project folder, with uv, FFmpeg (including ffprobe and libx264) and a Unicode font installed, run these commands. Choose a fresh output folder each time.
 
 ```sh
+uv sync --locked --no-dev --python 3.12
 ./ch assemble demo/napkin.json --preview --out ../napkin-remix
 ```
 
-Open `review.mp4` to watch, `film-clean.mp4` to add your own captions, or `film.srt` for the timed text. The illustration and synthesized bell are original demo assets covered by the [project license](LICENSE).
+Open `../napkin-remix/review.mp4` to see your note. The [maker guide](docs/local-edit.md) explains how to cut your own footage and add captions.
 
-### Assemble an approved cut
-
-Place the performances, art, cue sheet and permissions file together in a private directory. If your selected downloads still have provider filenames, use the local `import-takes` command in the [edit guide](docs/local-edit.md). Choose a fresh destination for each cut.
-
-```sh
-./ch assemble /path/to/inputs/script.json --out /path/to/cut-01
-```
-
-The [edit guide](docs/local-edit.md) covers timing, approvals, optional generation, the review reel and deliverables. Assembly reads local files and works offline after setup. Owner-supplied film art, performances and music stay in the private source package.
-
-### Earlier editions
-
-The 2025 recipes, scripts and production notes are historical material. The original CLI is available as `./ch-2025 --help`. Read the former workflow with `git show af29cf3:README.md` and the earlier finale with `git show 02e09dd:episodes/ep11_platform_agnostic/episode.yaml`.
+The editor and original demo art and bell are available under the [MIT license](LICENSE). The film’s performances, music and production art stay private. For the first version of the project, visit the [2025 archive](docs/2025.md).

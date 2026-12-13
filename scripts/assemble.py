@@ -244,7 +244,8 @@ def font(size: int, caption: bool) -> ImageFont.FreeTypeFont:
             if Path(file).is_file():
                 return ImageFont.truetype(file, size, index=index)
     name = find_system_font()
-    require(name, "Install a Unicode TrueType font (e.g. DejaVu Sans)")
+    if name is None:
+        raise ValueError("Install a Unicode TrueType font (e.g. DejaVu Sans)")
     return ImageFont.truetype(name, size)
 
 
@@ -685,7 +686,7 @@ def assemble(script: Path, out: Path, preview: bool, pilot: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="ch", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     takes = sub.add_parser("import-takes", help="Bind local downloads to cue filenames and permissions")
     takes.add_argument("script", type=Path)
