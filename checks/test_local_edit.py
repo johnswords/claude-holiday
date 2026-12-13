@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -201,6 +202,60 @@ class LocalEdit(unittest.TestCase):
         self.assertGreater(
             sum(abs(a - b) for a, b in zip(frame_pixels(out / "excerpt.mp4", 1), expected, strict=True)), 90
         )
+
+    def test_clip_tail_and_caption_at_eof(self):
+        # Eight black/white stripes encode each source frame number, outside the caption area.
+        stripes = [f"drawbox=x={i * 9}:y=0:w=9:h=ih:color=white:t=fill:enable='bitand(n,{1 << i})'" for i in range(8)]
+        clip = self.root / "numbered.mp4"
+        ff("-f", "lavfi", "-i", "color=black:s=72x128:r=24:d=9", "-vf", ",".join(stripes), "-an", clip)
+
+        def markers(path):
+            raw = ff(
+                "-i",
+                path,
+                "-an",
+                "-vf",
+                "crop=iw:ih/4:0:0,scale=8:1:flags=area",
+                "-fps_mode",
+                "passthrough",
+                "-pix_fmt",
+                "gray",
+                "-f",
+                "rawvideo",
+                "-",
+            )
+            return [sum((value > 128) << i for i, value in enumerate(raw[n : n + 8])) for n in range(0, len(raw), 8)]
+
+        self.assertEqual(markers(clip), list(range(216)))
+        self.card.update(duration=9, shots=[{"at": 0, "asset": clip.name}])
+        self.script["excerpt"] = {"episode": "draft", "at": 0.041667, "duration": 8.666667}
+        for label, length in [("clears", 8.95), ("through-eof", 9)]:
+            with self.subTest(label=label):
+                self.tone("line.wav", 650, length)
+                self.card["lines"] = [{"at": 0, "speaker": "Meter", "text": "Count the frames.", "asset": "line.wav"}]
+                out = self.render(label, flags=["--preview"])
+                clean, caption = (out / f"film-{mode}.mp4" for mode in ("clean", "captioned"))
+                for path, expected in [
+                    (clean, range(216)),
+                    (caption, range(216)),
+                    (out / "excerpt.mp4", range(1, 209)),
+                ]:
+                    ids = markers(path)
+                    self.assertEqual(len(ids), len(expected))
+                    self.assertEqual([(a, b) for a, b in zip(ids, expected, strict=True) if a != b], [])
+                    stream = json.loads(
+                        run("ffprobe", "-v", "error", "-select_streams", "v", "-show_streams", "-of", "json", path)
+                    )["streams"][0]
+                    self.assertEqual(
+                        int(stream["duration_ts"]) * Fraction(stream["time_base"]), Fraction(len(expected), 24)
+                    )
+                for frame in (0, 214, 215):
+                    a, b = (frame_pixels(path, frame, "crop=834:300:96:1190,scale=180:64") for path in (clean, caption))
+                    changed = sum(abs(v - w) > 40 for v, w in zip(a, b, strict=True))
+                    if frame == 215 and label == "clears":
+                        self.assertLess(changed, 20)
+                    else:
+                        self.assertGreater(changed, 100)
 
     def test_selected_downloads_become_an_independent_edit(self):
         downloads = self.root / "downloads"

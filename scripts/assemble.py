@@ -377,10 +377,12 @@ def make_picture(episode: dict, paths: dict[str, Path], work: Path) -> Path:
         path = paths[shot["asset"]]
         image = path.suffix.lower() in IMAGE
         inputs = media_input(path)
+        # Sample the source timestamps before scaling. On FFmpeg 7.1, doing this
+        # after scaling can drop the last source frame before the hold is applied.
         scale = (
-            "scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            f"fps={FPS},scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,"
             "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x181a19,setsar=1,"
-            f"fps={FPS},tpad=stop_mode=clone:stop_duration={episode['duration']},format=yuv420p"
+            f"tpad=stop_mode=clone:stop_duration={episode['duration']},format=yuv420p"
         )
         if image:
             inputs = ["-loop", "1", "-framerate", str(FPS), *inputs]
@@ -459,11 +461,12 @@ def make_audio(episode: dict, paths: dict[str, Path], picture: Path, target: Pat
     return cues
 
 
-def burn_captions(clean: Path, target: Path, cues: list[Cue], work: Path) -> None:
+def burn_captions(clean: Path, target: Path, cues: list[Cue], work: Path, frame_count: int) -> None:
     # Every transition, including a return to transparency, has an explicit frame.
     Image.new("RGBA", (834, 300)).save(work / "clear.png")
     changes = {0: "clear.png"}
-    next_start = math.inf
+    # A clear tile at EOF would extend the overlay by one frame.
+    next_start = frame_count
     for i in reversed(range(len(cues))):
         start, end, _, text = cues[i]
         end_frame = math.ceil(end * FPS - 1e-8)
@@ -607,7 +610,7 @@ def assemble(script: Path, out: Path, preview: bool, pilot: bool) -> None:
                 tmp = Path(scratch)
                 picture = make_picture(card, paths, tmp)
                 cues = make_audio(card, paths, picture, folder / "clean.mp4")
-                burn_captions(folder / "clean.mp4", folder / "captioned.mp4", cues, tmp)
+                burn_captions(folder / "clean.mp4", folder / "captioned.mp4", cues, tmp, round(card["duration"] * FPS))
                 write_srt(folder / "captions.srt", cues)
                 for name in ("clean.mp4", "captioned.mp4"):
                     check_export(folder / name, card["duration"])
