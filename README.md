@@ -1,8 +1,8 @@
 # A Claude Holiday
 
-At a snowbound inn, Holly can get an answer to almost anything. Getting a date for Christmas is another matter. Claude, Cody, Sonny and Astra round out John Swords’ Christmas TV-movie romance. The fireside lighting is sincere. The AI takes itself even more seriously.
+Holly asks the AI concierge at the Evergreen Inn for help with a Christmas invitation. Claude has a way with words. He’s terrible at taking a hint.
 
-Four 25-second scenes make one 100-second film. The cut is private. There’s no public screening link yet.
+John Swords’ 2026 Christmas rom-com runs 100 seconds, in four 25-second scenes. The cut is private. There’s no public screening link yet.
 
 ## Leave a note at the desk
 

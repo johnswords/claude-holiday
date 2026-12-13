@@ -378,10 +378,12 @@ def make_picture(episode: dict, paths: dict[str, Path], work: Path) -> Path:
         path = paths[shot["asset"]]
         image = path.suffix.lower() in IMAGE
         inputs = media_input(path)
+        # Convert full-range JPEG samples to video levels before joining the shots.
+        output_range = ":out_range=tv" if path.suffix.lower() in {".jpg", ".jpeg"} else ""
         # Sample the source timestamps before scaling. On FFmpeg 7.1, doing this
         # after scaling can drop the last source frame before the hold is applied.
         scale = (
-            f"fps={FPS},scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+            f"fps={FPS},scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2{output_range},"
             "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x181a19,setsar=1,"
             f"tpad=stop_mode=clone:stop_duration={episode['duration']},format=yuv420p"
         )

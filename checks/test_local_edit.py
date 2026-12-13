@@ -119,6 +119,26 @@ class LocalEdit(unittest.TestCase):
             self.assertEqual(0, result.returncode, result.stderr)
         return output
 
+    def test_full_range_jpeg_in_a_mixed_cut(self):
+        jpeg = self.root / "levels.jpg"
+        chart = Image.new("RGB", (96, 160), "black")
+        draw = ImageDraw.Draw(chart)
+        draw.rectangle((32, 0, 63, 159), fill=(128, 128, 128))
+        draw.rectangle((64, 0, 95, 159), fill="white")
+        chart.save(jpeg, quality=100)
+        self.perms[jpeg.name] = {"status": "approved", "sha256": hash_file(jpeg), "credit": "Test chart"}
+        self.card["shots"] = [{"at": 0, "asset": jpeg.name}, {"at": 1, "asset": "desk.png"}]
+        film = self.render("mixed") / "film-clean.mp4"
+        stream = json.loads(
+            run("ffprobe", "-v", "error", "-select_streams", "v", "-show_streams", "-of", "json", film)
+        )["streams"][0]
+        self.assertEqual((stream["pix_fmt"], stream["nb_frames"]), ("yuv420p", "48"))
+        self.assertNotEqual(stream.get("color_range"), "pc")
+        # Read coded luma, before an RGB conversion can compensate for incorrect range flags.
+        row = ff("-i", film, "-vf", "extractplanes=y,crop=iw:1:0:960", "-frames:v", "1", "-f", "rawvideo", "-")
+        for x, expected in [(180, 16), (540, 126), (900, 235)]:
+            self.assertAlmostEqual(row[x], expected, delta=2)
+
     def test_release_fails_closed(self):
         record = self.perms["voice.mp3"]
         record["status"] = "scratch"
