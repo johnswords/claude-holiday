@@ -1,7 +1,0 @@
-overlays:
-  enabled: false
-  density: low
-  theme: "default"
-captions:
-  track: "general"
-  language: "en-US"

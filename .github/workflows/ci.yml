@@ -9,6 +9,22 @@ env:
   UV_CACHE_DIR: .uv
 
 jobs:
+  local-edit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v3
+      - name: Install local edit tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          uv sync --locked --no-dev --python 3.12
+      - name: Assemble and verify synthetic media
+        run: .venv/bin/python -m unittest discover -s checks -v
+
   build:
     runs-on: ubuntu-latest
 
@@ -36,17 +52,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-uv-
 
-      - name: Sync dependencies
-        run: uv sync --all-groups
-
-      - name: Ruff lint
-        run: uv run ruff check
-
-      - name: Ruff format check
-        run: uv run ruff format --check
-
-      - name: Type check
-        run: uv run mypy scripts
-
-      - name: Run tests (skip slow FFmpeg tests)
-        run: uv run pytest -m "not slow"
+      - name: Install media tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Check source and assemble synthetic edits
+        run: make check
