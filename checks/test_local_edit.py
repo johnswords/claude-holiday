@@ -35,7 +35,24 @@ class LocalEdit(unittest.TestCase):
         canvas = Image.new("RGB", (144, 256), "#617c73")
         ImageDraw.Draw(canvas).ellipse((14, 18, 83, 90), fill="#cfab76")
         canvas.save(self.asset)
-        ff("-f", "lavfi", "-i", "testsrc2=s=144x256:r=24:d=0.25", "-an", self.root / "detail.mp4")
+        ff(
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=144x256:r=24:d=0.25",
+            "-vf",
+            "drawbox=x=0:y=128:w=iw:h=ih/2:color=0x315247:t=fill",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-color_range",
+            "tv",
+            "-an",
+            self.root / "detail.mp4",
+        )
         self.tone("voice.mp3", 650, 0.4)
         self.tone("bell.wav", 900, 0.2)
         self.tone("music.m4a", 220, 1)
@@ -105,13 +122,15 @@ class LocalEdit(unittest.TestCase):
         self.assertNotIn("unfinished.png", (pilot / "inventory.json").read_text())
 
     def test_timed_package_and_replacement(self):
+        self.card["duration"] = 5
+        self.card["lines"].append({"at": 3.25, "speaker": "Chime", "text": "Another answer.", "asset": "voice.mp3"})
         self.script["episodes"].append({**self.card, "id": "reverse"})
         self.script["teasers"] = [{**self.card, "id": "version-a"}]
         first = self.render("one")
         release = json.loads((first / "inventory.json").read_text())
         self.assertEqual("approved", release["mode"])
-        self.assertIn("00:00:02,250 --> 00:00:02,650", (first / "film.srt").read_text())
-        for filename, wanted in [("film-clean.mp4", 4), ("film-captioned.mp4", 4), ("review.mp4", 4)]:
+        self.assertIn("00:00:05,250 --> 00:00:05,650", (first / "film.srt").read_text())
+        for filename, wanted in [("film-clean.mp4", 10), ("film-captioned.mp4", 10), ("review.mp4", 10)]:
             streams = json.loads(run("ffprobe", "-v", "error", "-show_streams", "-of", "json", first / filename))[
                 "streams"
             ]
@@ -141,9 +160,12 @@ class LocalEdit(unittest.TestCase):
 
         # A caption actually appears in the lower safe area only while its line plays.
         def difference(t):
-            return sum(abs(a - b) for a, b in zip(pixels("clean", t), pixels("captioned", t), strict=True))
+            return sum(abs(a - b) > 40 for a, b in zip(pixels("clean", t), pixels("captioned", t), strict=True))
 
-        self.assertGreater(difference("0.4"), difference("0.8") + 1000)
+        self.assertGreater(difference("0.4"), 90)
+        self.assertLess(difference("0.8"), 20)
+        self.assertGreater(difference("3.5"), 90)
+        self.assertLess(difference("4.7"), 20)
         self.assertIn("teasers/version-a/captioned.mp4", release["outputs"])
         self.tone("replacement.wav", 440, 0.65)
         self.perms["replacement.wav"] = {

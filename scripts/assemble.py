@@ -164,7 +164,15 @@ def audio_stats(path: Path) -> tuple[float, float]:
 
 
 @cache
-def font(size: int) -> ImageFont.FreeTypeFont:
+def font(size: int, caption: bool) -> ImageFont.FreeTypeFont:
+    if caption:
+        for file, index in [
+            ("/System/Library/Fonts/Avenir Next.ttc", 2),  # Demi Bold
+            ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 0),
+            ("C:/Windows/Fonts/arialbd.ttf", 0),
+        ]:
+            if Path(file).is_file():
+                return ImageFont.truetype(file, size, index=index)
     name = find_system_font()
     require(name, "Install a Unicode TrueType font (e.g. DejaVu Sans)")
     return ImageFont.truetype(name, size)
@@ -174,8 +182,8 @@ def lettering(path: Path, text: str, *, sign: bool) -> None:
     width, height = (850, 300) if sign else (834, 300)
     image = Image.new("RGBA", (width, height))
     draw = ImageDraw.Draw(image)
-    for size in range(48 if sign else 52, 35, -2):
-        face = font(size)
+    for size in range(48 if sign else 56, 35, -2):
+        face = font(size, caption=not sign)
         rows: list[str] = []
         for word in text.split():
             if rows and draw.textlength(rows[-1] + " " + word, font=face) < width - 20:
@@ -197,8 +205,8 @@ def lettering(path: Path, text: str, *, sign: bool) -> None:
         align="center",
         spacing=7,
         fill="#fff5df",
-        stroke_width=2,
-        stroke_fill="#29231f",
+        stroke_width=2 if sign else 4,
+        stroke_fill="#211d1a",
     )
     image.save(path)
 
@@ -361,22 +369,43 @@ def make_audio(episode: dict, paths: dict[str, Path], picture: Path, target: Pat
 
 
 def burn_captions(clean: Path, target: Path, cues: list[Cue], work: Path) -> None:
-    inputs = ["-i", str(clean)]
-    filters = []
+    # Every transition, including a return to transparency, has an explicit frame.
+    Image.new("RGBA", (834, 300)).save(work / "clear.png")
+    changes = {0: "clear.png"}
     for i, (start, end, _, text) in enumerate(cues, 1):
         tile = work / f"caption{i}.png"
         lettering(tile, text, sign=False)
-        inputs.extend(["-i", str(tile)])
-        prev = "[0:v]" if i == 1 else f"[v{i - 1}]"
-        filters.append(f"{prev}[{i}:v]overlay=96:1190:enable='gte(t,{start})*lt(t,{end})'[v{i}]")
+        changes[math.ceil(start * FPS - 1e-8)] = tile.name
+        changes[math.ceil(end * FPS - 1e-8)] = "clear.png"
+    frames = sorted(changes)
+    entries = []
+    for i, frame in enumerate(frames):
+        entries.append(f"file {changes[frame]}\noption framerate {FPS}\n")
+        if i + 1 < len(frames):
+            entries.append(f"duration {(frames[i + 1] - frame) / FPS:.9f}\n")
+    track = work / "captions.ffconcat"
+    track.write_text("".join(entries))
     ff(
-        *inputs,
+        # Output geometry/pixel format are fixed. A source color-tag change at a cut
+        # must not reinitialize framesync and discard the current caption.
+        "-reinit_filter",
+        "0",
+        "-i",
+        str(clean),
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-protocol_whitelist",
+        "file",
+        "-i",
+        str(track),
         "-filter_complex_threads",
         "2",
         "-filter_complex",
-        ";".join(filters),
+        "[0:v][1:v]overlay=96:1190[v]",
         "-map",
-        f"[v{len(cues)}]",
+        "[v]",
         "-map",
         "0:a",
         *VIDEO,
