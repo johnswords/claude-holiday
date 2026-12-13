@@ -8,8 +8,10 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterator
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -128,7 +130,74 @@ def checked_asset(root: Path, name: str, types: dict[str, str], ledger: dict | N
             f"Blank placeholder visual: {name}",
         )
     sources[name] = {"sha256": fingerprint, "credit": record.get("credit", "Preview source")}
+    if "model" in record:
+        sources[name]["model"] = words(record["model"])
     return path
+
+
+def card_assets(card: dict) -> Iterator[tuple[str, dict[str, str]]]:
+    for kind, types in [("shots", IMAGE | CLIP), ("lines", SOUND), ("sfx", SOUND)]:
+        for event in card.get(kind, []):
+            yield event["asset"], types
+    if "music" in card:
+        yield card["music"], SOUND
+
+
+def binding_path(value: str) -> Path:
+    name = words(value)
+    path = Path(name)
+    require(
+        path.as_posix() == name
+        and not path.is_absolute()
+        and path.parts
+        and all(not part.startswith(".") for part in path.parts)
+        and not any(c in name for c in "\\:\r\n\0"),
+        "Expected a relative local media filename",
+    )
+    return path
+
+
+def import_takes(script: Path, bindings: Path, downloads: Path, out: Path) -> None:
+    selected = read_json(bindings)["assets"]
+    require(isinstance(selected, dict), "Expected bindings.assets to map cue names to selections")
+    downloads = downloads.resolve(strict=True)
+    require(downloads.is_dir(), "Expected a local download directory")
+    require(not out.exists() and not out.is_symlink(), "Choose a new input directory")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix=".take-import-") as temp:
+        package = Path(temp) / "inputs"
+        package.mkdir()
+        shutil.copyfile(script, package / "script.json")
+        sheet = read_json(package / "script.json")
+        assets: dict[str, dict] = {}
+        for card in [*sheet["episodes"], *sheet.get("teasers", [])]:
+            for name, formats in card_assets(card):
+                target = package / binding_path(name)
+                fmt = formats.get(target.suffix.lower())
+                require(fmt, f"Unsupported cue asset: {name}")
+                if name in assets:
+                    continue
+                require(name in selected, f"Missing binding: {name}")
+                entry = selected[name]
+                require(isinstance(entry, dict), f"Invalid binding: {name}")
+                source = downloads / binding_path(entry["file"])
+                require(source.resolve(strict=True) == source and source.is_file(), f"Expected local media: {name}")
+                require(formats.get(source.suffix.lower()) == fmt, f"Download format differs from cue: {name}")
+                status = entry.get("status", "scratch")
+                require(status in ("approved", "scratch"), f"Unknown take status: {name}")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with source.open("rb") as reader, target.open("xb") as writer:
+                    shutil.copyfileobj(reader, writer)
+                checksum = digest(target)
+                if status == "approved" or "sha256" in entry:
+                    require(entry.get("sha256") == checksum, f"Missing or changed selection hash: {name}")
+                record = {"status": status, "sha256": checksum, "credit": words(entry["credit"])}
+                if "model" in entry:
+                    record["model"] = words(entry["model"])
+                assets[name] = record
+        require(assets and set(assets) == set(selected), "Bindings must match the referenced cue assets")
+        (package / "permissions.json").write_text(json.dumps({"assets": assets}, indent=2) + "\n", encoding="utf-8")
+        package.rename(out)
 
 
 @cache
@@ -178,6 +247,21 @@ def font(size: int, caption: bool) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(name, size)
 
 
+def balance_caption(rows: list[str], face: ImageFont.FreeTypeFont) -> None:
+    # Greedy wrapping can strand a single word. Move words across each break
+    # while the two lines get closer in width, staying within the original width.
+    for i in range(len(rows) - 1, 0, -1):
+        while " " in rows[i - 1]:
+            upper, word = rows[i - 1].rsplit(" ", 1)
+            lower = f"{word} {rows[i]}"
+            upper_width = face.getlength(rows[i - 1])
+            lower_width = face.getlength(lower)
+            old_gap = upper_width - face.getlength(rows[i])
+            if lower_width > upper_width or abs(face.getlength(upper) - lower_width) >= old_gap:
+                break
+            rows[i - 1], rows[i] = upper, lower
+
+
 def lettering(path: Path, text: str, *, sign: bool) -> None:
     width, height = (850, 300) if sign else (834, 300)
     image = Image.new("RGBA", (width, height))
@@ -194,6 +278,8 @@ def lettering(path: Path, text: str, *, sign: bool) -> None:
             break
     else:
         raise ValueError("Text exceeds safe area; split the authored cue")
+    if not sign:
+        balance_caption(rows, face)
     block = "\n".join(rows)
     anchor = (width // 2, height // 2 if sign else height - 10)
     position = "mm" if sign else "md"
@@ -466,13 +552,8 @@ def assemble(script: Path, out: Path, preview: bool, pilot: bool) -> None:
         require(
             duration > 0 and abs(duration * FPS - round(duration * FPS)) < 0.00001, "Duration must use whole frames"
         )
-        for kind, types in [("shots", IMAGE | CLIP), ("lines", SOUND), ("sfx", SOUND)]:
-            for event in card.get(kind, []):
-                name = event["asset"]
-                paths[name] = checked_asset(root, name, types, ledger, sources)
-        if "music" in card:
-            name = card["music"]
-            paths[name] = checked_asset(root, name, SOUND, ledger, sources)
+        for name, types in card_assets(card):
+            paths[name] = checked_asset(root, name, types, ledger, sources)
     excerpt = data.get("excerpt")
     if excerpt is not None:
         selected = next((c for c in episodes if c["id"] == excerpt["episode"]), None)
@@ -579,6 +660,11 @@ def assemble(script: Path, out: Path, preview: bool, pilot: bool) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    takes = sub.add_parser("import-takes", help="Bind local downloads to cue filenames and permissions")
+    takes.add_argument("script", type=Path)
+    takes.add_argument("bindings", type=Path)
+    takes.add_argument("--downloads", required=True, type=Path)
+    takes.add_argument("--out", required=True, type=Path)
     edit = sub.add_parser("assemble", help="Build an offline clean and captioned edit")
     edit.add_argument("script", type=Path)
     edit.add_argument("--out", required=True, type=Path)
@@ -586,7 +672,10 @@ def main() -> None:
     edit.add_argument("--pilot", action="store_true", help="Preview just the opening, finale and teasers")
     args = parser.parse_args()
     try:
-        assemble(args.script.resolve(), args.out.absolute(), args.preview, args.pilot)
+        if args.command == "import-takes":
+            import_takes(args.script, args.bindings, args.downloads, args.out.absolute())
+        else:
+            assemble(args.script.resolve(), args.out.absolute(), args.preview, args.pilot)
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Edit failed: {exc}\n")
     print(f"Built {args.out}")

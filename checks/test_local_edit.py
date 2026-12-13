@@ -109,6 +109,77 @@ class LocalEdit(unittest.TestCase):
         self.asset.unlink()
         self.render("missing", "no such file")
 
+    def test_selected_downloads_become_an_independent_edit(self):
+        downloads = self.root / "downloads"
+        downloads.mkdir()
+        bindings = {}
+        for i, (name, approval) in enumerate(self.perms.items()):
+            filename = f"selected result {i}{Path(name).suffix}"
+            (self.root / name).rename(downloads / filename)
+            bindings[name] = {**approval, "file": filename}
+        self.card["shots"][0]["asset"] = "art/desk.png"
+        bindings["art/desk.png"] = bindings.pop("desk.png")
+        bindings["art/desk.png"]["model"] = "google/nano-banana-3"
+        sheet = self.root / "cues.json"
+        sheet.write_text(json.dumps(self.script))
+        manifest = self.root / "bindings.json"
+        stage = self.root / "edit"
+
+        def import_files():
+            manifest.write_text(json.dumps({"assets": bindings}))
+            return subprocess.run(
+                [str(ROOT / "ch"), "import-takes", sheet, manifest, "--downloads", downloads, "--out", stage],
+                capture_output=True,
+                text=True,
+            )
+
+        art = bindings["art/desk.png"]
+        selected_file = art["file"]
+        for invalid in ("../outside.png", "/outside.png", "file:outside.png", ".hidden.png"):
+            with self.subTest(invalid=invalid):
+                art["file"] = invalid
+                self.assertNotEqual(import_files().returncode, 0)
+                self.assertFalse(stage.exists())
+        art["file"] = "outside.png"
+        (downloads / "outside.png").symlink_to(sheet)
+        self.assertNotEqual(import_files().returncode, 0)
+        self.assertFalse(stage.exists())
+        art["file"] = selected_file
+        art["sha256"] = "0" * 64
+        self.assertIn("selection hash", import_files().stderr)
+        self.assertFalse(stage.exists())
+        art.pop("sha256")
+        art.pop("status")
+        imported = import_files()
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+        self.assertNotEqual(import_files().returncode, 0)
+        permissions = stage / "permissions.json"
+        ledger = json.loads(permissions.read_text())
+        self.assertEqual(ledger["assets"]["art/desk.png"]["status"], "scratch")
+        self.assertEqual(ledger["assets"]["art/desk.png"]["model"], art["model"])
+        for name, original in self.perms.items():
+            bound = "art/desk.png" if name == "desk.png" else name
+            self.assertEqual(hash_file(stage / bound), original["sha256"])
+            self.assertEqual(ledger["assets"][bound]["sha256"], original["sha256"])
+        downloads.rename(self.root / "retired-downloads")
+        manifest.unlink()
+        sheet.unlink()
+        cut = self.root / "cut"
+        command = [str(ROOT / "ch"), "assemble", stage / "script.json", "--out", cut]
+        blocked = subprocess.run(command, capture_output=True, text=True)
+        self.assertIn("Unapproved", blocked.stderr)
+        self.assertFalse(cut.exists())
+        ledger["assets"]["art/desk.png"]["status"] = "approved"
+        permissions.write_text(json.dumps(ledger))
+        run(*command)
+        inventory = json.loads((cut / "inventory.json").read_text())
+        self.assertEqual("approved", inventory["mode"])
+        self.assertEqual(art["model"], inventory["sources"]["art/desk.png"]["model"])
+        self.script["episodes"][0]["lines"][0]["at"] = 0.5
+        (stage / "script.json").write_text(json.dumps(self.script))
+        run(*command[:-1], self.root / "recut")
+        self.assertIn("00:00:00,500", (self.root / "recut/film.srt").read_text())
+
     def test_pilot_excludes_unfinished_middle_cards(self):
         self.script["episodes"] += [
             {**self.card, "id": "unfinished", "shots": [{"at": 0, "asset": "unfinished.png"}]},

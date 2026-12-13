@@ -54,7 +54,46 @@ Obtain the checksum with `shasum -a 256 path/to/file`. Mark a file approved only
 
 Generation is a separate owner-operated step. The edit requires no provider tooling. Use the Personal fal connector for any explicitly budgeted generation. Keep a private cache alongside inputs. Before submitting, record the model, prompt/settings and reference hashes as a fingerprint in a local ledger. Reuse an existing selected file for the same fingerprint. For a new attempt record its authorization, quoted maximum cost, request ID, pending status and attempt number. Reconcile a pending or uncertain request before retrying. Record the actual charge and final status, including rejected attempts.
 
-Download the selected result locally through the connector or an isolated downloader. Save it under a stable relative filename, hash the bytes, record the chosen take and permission, and keep a backup. Keep credentials and expiring links out of scripts, ledgers and Git. Replace only the selected local file and its approval entry for a retake. Record operator time separately from render time. Nothing in the assembly command submits jobs or refreshes downloads.
+The production handoff uses these fal model IDs. Record the exact ID in the selection when available.
+
+| Material | Model |
+| --- | --- |
+| Still and reference edit | `google/nano-banana-3`, `google/nano-banana-3/edit` |
+| Moving insert | `alibaba/happy-wan/prime/image-to-video` |
+| Speaking portrait | `heygen/avatar-6/image-to-video` |
+| Voice take | `fal-ai/elevenlabs/tts/eleven-v3` |
+| Score | `elevenlabs/music/v2.5` |
+| Sound effect | `fal-ai/elevenlabs/sound-effects/v2` |
+
+Download the selected files into one private folder through the connector or an isolated downloader. Keep their original filenames. In a private `bindings.json`, map each cue filename to the downloaded file and its permission credit. A file may appear in several shots without a second binding. For example, a sheet that uses one still and one voice needs these two bindings.
+
+```json
+{
+  "assets": {
+    "art/desk.png": {
+      "file": "batch-07/result-3.png",
+      "model": "google/nano-banana-3",
+      "credit": "AI-generated still, owner-cleared for this cut",
+      "status": "approved",
+      "sha256": "<approved take checksum>"
+    },
+    "voice/table.wav": {
+      "file": "batch-09/result-1.wav",
+      "model": "fal-ai/elevenlabs/tts/eleven-v3",
+      "credit": "Voice audition awaiting owner approval"
+    }
+  }
+}
+```
+
+```sh
+./ch import-takes script.json bindings.json --downloads /private/downloads --out /private/edit-01
+./ch assemble /private/edit-01/script.json --preview --out /private/preview-01
+```
+
+Import copies the sheet and selected bytes into a fresh input folder, assigns the cue filenames and writes the actual SHA-256 hashes to `permissions.json`. Bindings must match the sheet. Use ordinary relative paths under the download directory and the same media format as the cue. Inputs stay local and the source downloads remain untouched.
+
+For a first audition, omit `status` and `sha256` to import as scratch. Review the staged bytes, then set each cleared entry's status to `approved` in the private permissions file and record its credit. To repeat an approved import, carry its status, credit and checksum into that binding. A mismatched checksum stops the import before it publishes a folder. Keep the completed input folder for re-cuts. Update timings or captions in its script and rerun `./ch assemble` to a fresh destination. Assembly needs neither the original downloads nor the connector. For a new source take, update its binding and import a fresh folder. Keep private receipts, signed links and credentials outside Git.
 
 ### Watch and check
 

@@ -1,6 +1,6 @@
 # A Claude Holiday
 
-A holiday rom-com told in illustrated cards. The inn has good linen. What would you write on the napkin?
+A Christmas rom-com in four scenes at a snowbound inn. What would you write on the napkin?
 
 ![Blank folded linen on the inn desk](demo/linen.png)
 
@@ -25,7 +25,7 @@ Open `review.mp4` to watch, `film-clean.mp4` to add your own captions, or `film.
 
 ### Assemble an approved cut
 
-Place the performances, art, cue sheet and permissions file together in a private directory. Choose a fresh destination for each cut.
+Place the performances, art, cue sheet and permissions file together in a private directory. If your selected downloads still have provider filenames, use the local `import-takes` command in the [edit guide](docs/local-edit.md). Choose a fresh destination for each cut.
 
 ```sh
 ./ch assemble /path/to/inputs/script.json --out /path/to/cut-01
@@ -35,4 +35,4 @@ The [edit guide](docs/local-edit.md) covers timing, approvals, optional generati
 
 ### Earlier editions
 
-The 2025 recipes, scripts and production notes are historical material. Read the former workflow with `git show af29cf3:README.md` and the earlier finale with `git show 02e09dd:episodes/ep11_platform_agnostic/episode.yaml`.
+The 2025 recipes, scripts and production notes are historical material. The original CLI is available as `./ch-2025 --help`. Read the former workflow with `git show af29cf3:README.md` and the earlier finale with `git show 02e09dd:episodes/ep11_platform_agnostic/episode.yaml`.
