@@ -1,4 +1,6 @@
-# Manual Sora Production Workflow
+# Manual Sora Production Workflow (2025 archive)
+
+For the current offline edit, see [the local edit guide](local-edit.md).
 
 This document describes the production workflow for creating Claude Holiday episodes using the Sora web application.
 

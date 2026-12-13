@@ -46,15 +46,20 @@ build/
 *.mkv
 *.webm
 
-# But keep finals in output/ (use Git LFS)
-!output/**/*.mp4
-
 # Audio files (large)
 *.wav
 *.aiff
-# But keep small assets
-!assets/**/*.mp3
-!assets/**/*.ogg
+*.mp3
+*.m4a
+*.ogg
+!demo/bell.mp3
+
+# Private production material
+/inputs/
+/release/
+/output/
+/permissions.json
+/.context/
 
 # Image files (keep assets, ignore large renders)
 episodes/**/renders/**/*.png

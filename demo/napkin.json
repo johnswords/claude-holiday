@@ -1,0 +1,25 @@
+{
+  "title": "The linen drawer",
+  "episodes": [
+    {
+      "id": "reply",
+      "title": "A note at the desk",
+      "duration": 4,
+      "shots": [
+        {
+          "at": 0,
+          "asset": "linen.png",
+          "text": "Table for two?"
+        }
+      ],
+      "lines": [
+        {
+          "at": 2.1,
+          "speaker": "Desk bell",
+          "text": "[A bell rings.]",
+          "asset": "bell.mp3"
+        }
+      ]
+    }
+  ]
+}

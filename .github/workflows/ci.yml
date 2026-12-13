@@ -9,6 +9,21 @@ env:
   UV_CACHE_DIR: .uv
 
 jobs:
+  local-edit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install local edit tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install -r requirements-edit.txt
+      - name: Assemble and verify synthetic media
+        run: python -m unittest discover -s checks -v
+
   build:
     runs-on: ubuntu-latest
 
